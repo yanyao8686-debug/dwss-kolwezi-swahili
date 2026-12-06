@@ -210,6 +210,9 @@ function stripQueueFlags(item, chinese) {
   const patrolMoreQueue = JSON.parse(first.win.localStorage.getItem('dwss_shared_terms_queue_v1') || '[]')
     .find(item => item && item.__canonical && item.source_language === 'sw' && item.chinese_text === '巡更');
   const patrolMoreCanonicalRow = stripQueueFlags(patrolMoreQueue, '巡更');
+  const mopQueue = JSON.parse(first.win.localStorage.getItem('dwss_shared_terms_queue_v1') || '[]')
+    .find(item => item && item.__canonical && item.source_language === 'sw' && item.chinese_text === '抹布');
+  const mopCanonicalRow = stripQueueFlags(mopQueue, '抹布');
   const frenchCanonicalRow = {
     id:'server-canonical-fr-no', client_submit_id:'fr-no-cloud',
     source_language:'fr', normalized_chinese:'没有', chinese_text:'没有',
@@ -262,7 +265,7 @@ function stripQueueFlags(item, chinese) {
     if (payload.action === 'list') {
       listCalled = true;
       return { ok:true, status:200, json:async () => ({
-        ok:true, entries:[canonicalRow, patrolCanonicalRow, patrolMoreCanonicalRow, frenchCanonicalRow]
+        ok:true, entries:[canonicalRow, patrolCanonicalRow, patrolMoreCanonicalRow, mopCanonicalRow, frenchCanonicalRow]
       }) };
     }
     unexpectedWrites += 1;
@@ -297,6 +300,13 @@ function stripQueueFlags(item, chinese) {
   assert.equal(frTerms.length, 1, 'French canonical headword must suppress the stale local French duplicate');
   assert.equal(frTerms[0].french_text, 'pas de');
   assert.equal(frTerms[0].french_pronunciation_cn, '帕德');
+  const mopTerms = active.filter(item =>
+    item.source_language === 'sw' && item.chinese_text === '抹布');
+  assert.equal(mopTerms.length, 1, 'new 抹布 headword must survive restart as one canonical shared row');
+  assert.equal(mopTerms[0].local_pronunciation_cn, '夫轮起',
+    'new 抹布 pronunciation must survive server refresh and remain the preferred translation reading');
+  assert.equal(readFor(win, '抹布'), '夫轮起',
+    'the real translator must continue using the new shared headword after restart');
 
   const remainingQueue = JSON.parse(win.localStorage.getItem('dwss_shared_terms_queue_v1') || '[]');
   assert(!remainingQueue.some(item => item && item.__canonical && item.chinese_text === '没有'),
