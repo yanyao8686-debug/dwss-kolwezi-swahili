@@ -27,6 +27,8 @@ assert(legacyEditEdgeSource.includes('.from("shared_dictionary_entries")') &&
   legacyEditEdgeSource.includes('.upsert({') &&
   legacyEditEdgeSource.includes('onConflict: "source_language,normalized_chinese"'),
   'legacy public pronunciation edits must also upsert the canonical shared headword');
+assert(!legacyEditEdgeSource.includes('isKnownTerm(chinese, normalized)'),
+  'legacy main-result saves must be allowed to create a brand-new Chinese headword');
 for (const token of [
   'shared_dictionary_entries',
   'dwss-upsert-dictionary-entry',

@@ -22,8 +22,8 @@ from pypinyin import Style, lazy_pinyin
 
 BASE_URL = "https://yanyao8686-debug.github.io/dwss-kolwezi-swahili/"
 BASE_PATH = "/dwss-kolwezi-swahili/"
-OLD_VERSION = "0.9.166"
-NEW_VERSION = "0.9.167"
+OLD_VERSION = "0.9.167"
+NEW_VERSION = "0.9.168"
 ROOT = Path("public")
 
 REQUIRED = [
@@ -1082,11 +1082,11 @@ if 'id="singleReadingGlossLabel"' not in html:
     html = html.replace(old_gloss_title, new_gloss_title, 1)
 
 if f"Version: {OLD_VERSION}" not in version and f"Version: {NEW_VERSION}" not in version:
-    fail("Live site is not the supported 0.9.165 baseline: " + repr(version[:120]))
+    fail("Live site is not the supported 0.9.167 baseline: " + repr(version[:120]))
 if f"version:'{OLD_VERSION}'" not in app and f"version:'{NEW_VERSION}'" not in app:
-    fail("Live app.js version is not 0.9.165 or 0.9.166.")
+    fail("Live app.js version is not 0.9.167 or 0.9.168.")
 if f"const APP_VERSION = '{OLD_VERSION}';" not in sw and f"const APP_VERSION = '{NEW_VERSION}';" not in sw:
-    fail("Live Service Worker version is not 0.9.165 or 0.9.166.")
+    fail("Live Service Worker version is not 0.9.167 or 0.9.168.")
 
 
 protected = {name: sha(ROOT / name) for name in PROTECTED}
@@ -1266,10 +1266,10 @@ else:
     html = html.replace("</head>", style + "\n</head>", 1)
 
 # Bump the website, application and Service Worker together. A workflow rerun after
-# a deployment is idempotent: it keeps 0.9.166 rather than attempting another bump.
+# a deployment is idempotent: it keeps 0.9.168 rather than attempting another bump.
 if f"Version: {OLD_VERSION}" in version:
     version = version.replace(f"Version: {OLD_VERSION}", f"Version: {NEW_VERSION}", 1)
-    version = re.sub(r"^Release date: .*$", "Release date: 2026-11-20", version, count=1, flags=re.M)
+    version = re.sub(r"^Release date: .*$", "Release date: 2026-12-06", version, count=1, flags=re.M)
     version = version.rstrip() + (
         "\n\n0.9.145: Simplifies Swahili/French pronunciation query results, removes copy actions, and adds direct shared correction. Imports all single-word French Wiktionary headwords with an existing DWSS reading or source IPA; attaches direct Chinese translations when available and marks IPA-generated homophones for human review.\n"
         "0.9.146: Matches the French single-word gloss rows to the Swahili gloss presentation while keeping each French headword directly editable; preserves pronunciation, meaning, and shared-correction behavior.\n0.9.147: Caches all French spelling and pronunciation shards for complete offline dictionary lookup, resolves versioned assets against the canonical offline cache, and fixes repeated-build gloss coverage statistics. Previously unseen machine-translated expressions still require an online connection.\n"
@@ -1288,6 +1288,7 @@ version = version.rstrip() + "\n0.9.163: Both-language canonical corrections are
 version = version.rstrip() + "\n0.9.164: Canonical shared corrections outrank old personal readings, and startup migration no longer overwrites an existing shared headword.\n"
 version = version.rstrip() + "\n0.9.165: All Swahili result-editing entry points now write the shared canonical headword; device-local and legacy overrides are fallback-only and cannot shadow cloud corrections.\n"
 version = version.rstrip() + "\n0.9.166: The legacy public-pronunciation endpoint writes through to the shared canonical headword; canonical reads are paginated so future dictionary growth is not truncated.\n"
+version = version.rstrip() + "\n0.9.167: New headwords can be saved from the main result editor without first appearing in the legacy shared-term list.\n0.9.168: Forces a coordinated web and Service Worker cache refresh so the canonical-first save handler is loaded together with the shared dictionary client.\n"
 if f"version:'{OLD_VERSION}'" in app:
     app = app.replace(f"version:'{OLD_VERSION}'", f"version:'{NEW_VERSION}'", 1)
 if f"const APP_VERSION = '{OLD_VERSION}';" in sw:
@@ -1296,8 +1297,8 @@ if f"const APP_VERSION = '{OLD_VERSION}';" in sw:
         f"const APP_VERSION = '{NEW_VERSION}';", 1
     )
 html = html.replace(OLD_VERSION, NEW_VERSION)
-old_marker = "DWSS_AUTO_UPDATE_0_9_165"
-new_marker = "DWSS_AUTO_UPDATE_0_9_166"
+old_marker = "DWSS_AUTO_UPDATE_0_9_166"
+new_marker = "DWSS_AUTO_UPDATE_0_9_167"
 if new_marker not in html:
     if html.count(old_marker) != 1:
         fail("Expected one 0.9.161 auto-update marker; found " + str(html.count(old_marker)))

@@ -142,6 +142,26 @@ function stripQueueFlags(item, chinese) {
   assert.equal(readFor(first.win, '巡更'), '巡更共享首选音',
     'future headwords edited in the main result box must immediately become the engine preferred reading');
 
+  // Exact user-reported regression: a Chinese headword absent from the local
+  // Swahili dictionary must still be publishable from the visible main save button.
+  const mopInput = first.win.document.getElementById('inputText');
+  const mopOutput = first.win.document.getElementById('resultReading');
+  mopInput.value = '抹布';
+  mopInput.dispatchEvent(new first.win.Event('input', { bubbles:true }));
+  first.win.DWSSRenderTranslation();
+  assert(first.win.DWSSActiveTranslationCorrection &&
+    first.win.DWSSActiveTranslationCorrection.chinese === '抹布',
+    'an unknown standalone headword must activate the same main-result save flow');
+  mopOutput.value = '夫轮起';
+  patrolSave.click();
+  await new Promise(resolve => first.win.setTimeout(resolve, 20));
+  const mopRow = first.win.DWSSSharedLexicon.getTerms().find(item =>
+    item && item.__canonical && item.source_language === 'sw' && item.chinese_text === '抹布');
+  assert(mopRow && mopRow.local_pronunciation_cn === '夫轮起',
+    'the exact 抹布 → 夫轮起 correction must enter the canonical shared queue');
+  assert.equal(readFor(first.win, '抹布'), '夫轮起',
+    'the newly saved unknown headword must immediately become the translator preferred reading');
+
   // Editing an existing personal-dictionary word explicitly must use the same
   // canonical key and replace the previous shared preference, not write legacy data.
   first.win.dispatchEvent(new first.win.CustomEvent('dwss:personal-term-updated', {
