@@ -133,12 +133,8 @@ Deno.serve(async (req: Request) => {
       return respond({ ok: false, error: "缺少云端版本号，请先刷新页面重新获取最新读音。" }, 409);
     }
 
-    // Dictionary edits must refer to a real built-in/shared local term. Full-sentence
-    // corrections are intentionally allowed because a sentence is assembled from terms
-    // and is not necessarily a standalone dictionary headword.
-    if (sourceKind === "dictionary" && !await isKnownTerm(chinese, normalized)) {
-      return respond({ ok: false, error: "服务端校验未通过：请选择词库中已有的中文词条。" }, 422);
-    }
+    // New Chinese headwords are valid submissions from the main translation screen.
+    // The canonical upsert below creates the public row when it does not exist yet.
 
     const { data: result, error } = await getDb().rpc("dwss_apply_pronunciation_override", {
       p_normalized_chinese: normalized,
