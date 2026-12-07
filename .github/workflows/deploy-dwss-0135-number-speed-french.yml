@@ -147,6 +147,8 @@ jobs:
           grep -Fq "document.execCommand('copy')" "$LIVE/index.html"
           grep -Fq "version:'0.9.169'" "$LIVE/app.js"
           grep -Fq "const APP_VERSION = '0.9.169';" "$LIVE/sw.js"
+          grep -Fq 'DWSS_OFFLINE_NAVIGATION_FALLBACK_0169' "$LIVE/sw.js"
+          grep -Fq 'index.html' "$LIVE/sw.js"
           grep -Fq 'id="dwss-french-compact-ui-0122"' "$LIVE/index.html"
           grep -Fq 'border:1px solid #D5BE96!important' "$LIVE/index.html"
           grep -Fq 'background:#FFF9ED!important' "$LIVE/index.html"
