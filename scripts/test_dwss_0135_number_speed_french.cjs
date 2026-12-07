@@ -141,6 +141,8 @@ assert(byId('dwssFrenchQueryPanel')[0].hasAttribute('hidden') && !frInstruction.
 assert(version.includes('Version: 0.9.169'), 'VERSION.txt mismatch');
 assert(app.includes("version:'0.9.169'"), 'app metadata mismatch');
 assert(sw.includes("const APP_VERSION = '0.9.169';"), 'Service Worker cache version mismatch');
+assert(sw.includes('DWSS_OFFLINE_NAVIGATION_FALLBACK_0169'), 'PWA navigation must fall back to cached index.html when offline');
+assert(sw.includes('index.html'), 'the PWA application shell must be part of the Service Worker pre-cache');
 assert(html.includes('DWSS_AUTO_UPDATE_0_9_168'), 'automatic-update marker mismatch');
 assert(html.includes('dwss-release=0.9.169'), 'cache-busted page assets were not advanced');
 assert(html.includes('french-translation-runtime.js'), 'French translation runtime missing');
