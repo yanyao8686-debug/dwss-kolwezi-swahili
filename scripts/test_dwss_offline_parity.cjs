@@ -16,8 +16,8 @@ function gunzipText(name) { return zlib.gunzipSync(read(name)).toString('utf8');
   const html = readText('index.html');
   const sw = readText('sw.js');
   const version = readText('VERSION.txt');
-  assert(version.includes('Version: 0.9.168'), 'offline parity test must target DWSS 0.9.168');
-  assert(sw.includes("const APP_VERSION = '0.9.168';"), 'offline cache version must match site version');
+  assert(version.includes('Version: 0.9.169'), 'offline parity test must target DWSS 0.9.169');
+  assert(sw.includes("const APP_VERSION = '0.9.169';"), 'offline cache version must match site version');
   assert(!sw.includes('precacheFrenchShardFamilies') && !sw.includes('frenchOfflineShardCount'), 'optional French shards must not block Service Worker installation');
   assert(sw.includes('activeCache.match(request, { ignoreSearch: true })'), 'cache-busted scripts must resolve to canonical offline cache entries');
 
@@ -207,11 +207,41 @@ function gunzipText(name) { return zlib.gunzipSync(read(name)).toString('utf8');
     assert(sw.includes(asset), 'Service Worker base cache is missing: ' + asset);
   }
 
+  // Verify every URL passed to cache.addAll() points to a real, same-origin artifact.
+  // A single missing/cross-origin entry rejects the whole Service Worker installation.
+  const precacheMatch = sw.match(/const PRECACHE_URLS = \[([\s\S]*?)\];/);
+  assert(precacheMatch, 'Service Worker core pre-cache list is missing');
+  assert(sw.includes('DWSS_OFFLINE_NAVIGATION_FALLBACK_0169'),
+    'Service Worker must include the dedicated PWA offline navigation fallback');
+  const precacheScope = new URL('https://yanyao8686-debug.github.io/dwss-kolwezi-swahili/');
+  const precacheUrls = [...precacheMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map(m => m[1]);
+  assert(precacheUrls.some(value => new URL(value, precacheScope).pathname.endsWith('/index.html')),
+    'the canonical index.html shell must be explicitly included in core pre-cache');
+  for (const value of precacheUrls) {
+    const url = new URL(value, precacheScope);
+    assert.equal(url.origin, precacheScope.origin,
+      'core pre-cache must not depend on a cross-origin asset that can block installation: ' + value);
+    assert(url.pathname.startsWith(precacheScope.pathname),
+      'core pre-cache asset must remain within the DWSS application scope: ' + value);
+    let relative = decodeURIComponent(url.pathname.slice(precacheScope.pathname.length));
+    if (!relative || relative.endsWith('/')) relative += 'index.html';
+    const local = path.join(root, relative);
+    assert(fs.existsSync(local) && fs.statSync(local).size > 0,
+      'every core pre-cache URL must exist in the published artifact: ' + value);
+    if (relative.endsWith('.gz')) {
+      const bytes = fs.readFileSync(local);
+      assert(bytes.length > 20 && bytes[0] === 0x1f && bytes[1] === 0x8b,
+        'pre-cached gzip asset must have a valid gzip header: ' + value);
+    }
+  }
+
   // Run the actual Service Worker install handler in a deterministic cache simulator.
   // This proves it schedules every French shard and that versioned scripts match offline.
   const scope = 'https://yanyao8686-debug.github.io/dwss-kolwezi-swahili/';
   const stored = new Map();
   const indexBody = new Map([
+    [new URL('./index.html', scope).href, html],
+    [new URL('./', scope).href, html],
     [new URL('./french-pronunciation-index.json', scope).href, readText('french-pronunciation-index.json')],
     [new URL('./french-word-index.json', scope).href, readText('french-word-index.json')]
   ]);
@@ -238,18 +268,36 @@ function gunzipText(name) { return zlib.gunzipSync(read(name)).toString('utf8');
   const handlers = {};
   const context = {
     URL, Request, Response, Promise, setTimeout, clearTimeout,
-    caches: { open: async () => cache, keys: async () => ['dwss-kolwezi-0.9.168'], delete: async () => true },
+    caches: { open: async () => cache, keys: async () => ['dwss-kolwezi-0.9.169'], delete: async () => true },
     fetch: async () => { networkRequests++; return new Response('cached-french-shard', { status: 200 }); },
     self: {
       registration: { scope }, location: new URL(scope),
       clients: { claim: async () => {} },
-      addEventListener(name, callback) { handlers[name] = callback; },
+      addEventListener(name, callback) { (handlers[name] ||= []).push(callback); },
       skipWaiting: async () => {}
     }
   };
   vm.runInNewContext(sw, context, { filename: 'sw.js' });
+  async function dispatchFetch(request) {
+    let responsePromise = null, stopped = false, calls = 0;
+    const event = {
+      request,
+      respondWith(promise) {
+        if (responsePromise) throw new Error('fetch event called respondWith more than once');
+        responsePromise = promise;
+      },
+      stopImmediatePropagation() { stopped = true; }
+    };
+    for (const handler of handlers.fetch || []) {
+      handler(event);
+      calls += 1;
+      if (stopped) break;
+    }
+    assert(responsePromise, 'the Service Worker did not provide a fetch response');
+    return { response: await responsePromise, stopped, calls };
+  }
   let installPromise;
-  handlers.install({ waitUntil(promise) { installPromise = promise; } });
+  handlers.install[0]({ waitUntil(promise) { installPromise = promise; } });
   assert(installPromise, 'Service Worker install handler did not register its promise');
   await installPromise;
   assert(networkRequests === 0,
@@ -259,42 +307,60 @@ function gunzipText(name) { return zlib.gunzipSync(read(name)).toString('utf8');
     assert(!(await cache.match(url)), 'French shard should be cached on demand, not during core installation: ' + asset);
   }
   const cacheBustedScripts = [
-    './supabase.min.js?dwss-release=0.9.168',
-    './shared-lexicon.js?dwss-release=0.9.168',
-    './boot.js?dwss-release=0.9.168',
-    './french-extension.js?dwss-release=0.9.168',
-    './french-translation-runtime.js?dwss-release=0.9.168',
-    './pronunciation-query-editor.js?dwss-release=0.9.168'
+    './supabase.min.js?dwss-release=0.9.169',
+    './shared-lexicon.js?dwss-release=0.9.169',
+    './boot.js?dwss-release=0.9.169',
+    './french-extension.js?dwss-release=0.9.169',
+    './french-translation-runtime.js?dwss-release=0.9.169',
+    './pronunciation-query-editor.js?dwss-release=0.9.169'
   ];
   for (const asset of cacheBustedScripts) {
     assert(await cache.match(new URL(asset, scope).href, { ignoreSearch: true }),
       'versioned script cannot resolve to cached offline asset: ' + asset);
   }
-  const request = new Request(new URL('./shared-lexicon.js?dwss-release=0.9.168', scope).href);
+  const request = new Request(new URL('./shared-lexicon.js?dwss-release=0.9.169', scope).href);
   let offlineResponsePromise;
   context.fetch = async () => { throw new Error('offline'); };
-  handlers.fetch({ request, respondWith(promise) { offlineResponsePromise = promise; } });
-  const offlineResponse = await offlineResponsePromise;
+  const staticDispatch = await dispatchFetch(request);
+  const offlineResponse = staticDispatch.response;
   assert(offlineResponse && offlineResponse.ok, 'versioned shared-lexicon script failed while offline');
   const frenchShardUrl = new URL('./french-pronunciation-shards/bang.tsv.gz', scope).href;
-  const frenchShardRequest = new Request(frenchShardUrl + '?dwss-release=0.9.168');
+  const frenchShardRequest = new Request(frenchShardUrl + '?dwss-release=0.9.169');
   let frenchShardResponsePromise;
   context.fetch = async () => { networkRequests++; return new Response('cached-french-shard', { status: 200 }); };
-  handlers.fetch({ request: frenchShardRequest, respondWith(promise) { frenchShardResponsePromise = promise; } });
-  const frenchShardResponse = await frenchShardResponsePromise;
+  const frenchShardDispatch = await dispatchFetch(frenchShardRequest);
+  const frenchShardResponse = frenchShardDispatch.response;
   assert(frenchShardResponse && frenchShardResponse.ok && networkRequests === 1,
     'first-use French pronunciation shard must load online without being part of the install event');
   assert(await cache.match(frenchShardUrl), 'first-use French shard was not saved to the active cache');
 
   context.fetch = async () => { throw new Error('offline'); };
-  const frenchShardOfflineRequest = new Request(frenchShardUrl + '?dwss-release=0.9.168&offline-check=1');
+  const frenchShardOfflineRequest = new Request(frenchShardUrl + '?dwss-release=0.9.169&offline-check=1');
   let frenchShardOfflinePromise;
-  handlers.fetch({ request: frenchShardOfflineRequest, respondWith(promise) { frenchShardOfflinePromise = promise; } });
-  const frenchShardOffline = await frenchShardOfflinePromise;
+  const frenchShardOfflineDispatch = await dispatchFetch(frenchShardOfflineRequest);
+  const frenchShardOffline = frenchShardOfflineDispatch.response;
   assert(frenchShardOffline && frenchShardOffline.ok && networkRequests === 1,
     'a previously requested French shard must remain available offline from its on-demand cache');
 
-  console.log('PASS DWSS 0.9.168 offline parity: Swahili core installation does not wait for optional French shards; all ' +
+  // Simulate launching the installed PWA with its actual query-based start URL
+  // while all network requests fail. The navigation must return cached index.html.
+  const pwaStartRequest = {
+    url: scope + '?app=dwss-kolwezi-swahili',
+    method: 'GET',
+    mode: 'navigate'
+  };
+  context.fetch = async () => { throw new Error('offline navigation'); };
+  const offlineNavigation = await dispatchFetch(pwaStartRequest);
+  assert(offlineNavigation.stopped && offlineNavigation.calls === 1,
+    'offline navigation handler must take ownership before the general asset fetch handler');
+  assert(offlineNavigation.response.ok,
+    'the installed PWA start URL must open from the cached index.html when offline');
+  assert.equal(await offlineNavigation.response.text(), html,
+    'query-based PWA start URL must fall back to the complete cached application shell');
+  const canonicalIndex = await cache.match(new URL('./index.html', scope).href, { ignoreSearch: true });
+  assert(canonicalIndex, 'canonical index.html must be available in the active release cache');
+
+  console.log('PASS DWSS 0.9.169 offline parity: Swahili core installation does not wait for optional French shards; all ' +
     frenchShards.length + ' French spelling/pronunciation shard files remain available for on-demand caching (' +
     (shardBytes / 1024 / 1024).toFixed(1) + ' MiB inventory).');
 })().catch(error => { console.error(error); process.exitCode = 1; });
