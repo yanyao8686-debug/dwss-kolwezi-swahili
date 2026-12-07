@@ -149,6 +149,35 @@ jobs:
           grep -Fq "const APP_VERSION = '0.9.169';" "$LIVE/sw.js"
           grep -Fq 'DWSS_OFFLINE_NAVIGATION_FALLBACK_0169' "$LIVE/sw.js"
           grep -Fq 'index.html' "$LIVE/sw.js"
+          python3 - "$LIVE/sw.js" "$BASE/" <<'PY'
+          import re,sys
+          from urllib.parse import urljoin,urlparse
+          from urllib.request import Request,urlopen
+          source=open(sys.argv[1],encoding="utf-8").read()
+          base=sys.argv[2]
+          match=re.search(r"const\s+PRECACHE_URLS\s*=\s*\[([\s\S]*?)\];",source)
+          assert match, "Service Worker PRECACHE_URLS missing"
+          entries=re.findall(r"""['"]([^'"]+)['"]""",match.group(1))
+          assert entries, "Service Worker precache list is empty"
+          root=urlparse(base)
+          seen=set()
+          for entry in entries:
+            url=urljoin(base,entry)
+            parsed=urlparse(url)
+            assert parsed.scheme=="https" and parsed.netloc==root.netloc, "cross-origin pre-cache dependency: "+url
+            assert parsed.path.startswith(root.path), "pre-cache asset escaped the DWSS app scope: "+url
+            if url in seen: continue
+            seen.add(url)
+            request=Request(url,headers={"User-Agent":"DWSS-Offline-Install-Verify/0.9.169"})
+            with urlopen(request,timeout=60) as response:
+              assert response.status==200, "pre-cache asset did not return HTTP 200: "+url
+              prefix=response.read(2 if parsed.path.endswith(".gz") else 16)
+              assert prefix, "pre-cache asset body is empty: "+url
+              if parsed.path.endswith(".gz"):
+                assert prefix==b"\x1f\x8b", "pre-cache gzip asset has an invalid header: "+url
+          assert any(urlparse(urljoin(base,e)).path.endswith("/index.html") for e in entries), "index.html is not pre-cached"
+          print("PASS: all",len(seen),"live Service Worker pre-cache URLs return HTTP 200; every dependency is same-origin; gzip headers and offline index shell verified.")
+          PY
           grep -Fq 'id="dwss-french-compact-ui-0122"' "$LIVE/index.html"
           grep -Fq 'border:1px solid #D5BE96!important' "$LIVE/index.html"
           grep -Fq 'background:#FFF9ED!important' "$LIVE/index.html"
