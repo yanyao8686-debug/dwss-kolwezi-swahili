@@ -219,7 +219,7 @@ function gunzipText(name) { return zlib.gunzipSync(read(name)).toString('utf8');
     'the canonical index.html shell must be explicitly included in core pre-cache');
   for (const value of precacheUrls) {
     const url = new URL(value, precacheScope);
-    assert.equal(url.origin, precacheScope.origin,
+    assert(url.origin === precacheScope.origin,
       'core pre-cache must not depend on a cross-origin asset that can block installation: ' + value);
     assert(url.pathname.startsWith(precacheScope.pathname),
       'core pre-cache asset must remain within the DWSS application scope: ' + value);
@@ -355,7 +355,7 @@ function gunzipText(name) { return zlib.gunzipSync(read(name)).toString('utf8');
     'offline navigation handler must take ownership before the general asset fetch handler');
   assert(offlineNavigation.response.ok,
     'the installed PWA start URL must open from the cached index.html when offline');
-  assert.equal(await offlineNavigation.response.text(), html,
+  assert((await offlineNavigation.response.text()) === html,
     'query-based PWA start URL must fall back to the complete cached application shell');
   const canonicalIndex = await cache.match(new URL('./index.html', scope).href, { ignoreSearch: true });
   assert(canonicalIndex, 'canonical index.html must be available in the active release cache');
