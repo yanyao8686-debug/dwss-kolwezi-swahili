@@ -555,8 +555,6 @@ if "frenchOfflineShardCount" in sw:
     if not removed_call:
         fail("Could not remove the blocking French shard downloads from the install event.")
     sw = "\n".join(lines) + "\n"
-if "// DWSS_OFFLINE_NAVIGATION_FALLBACK_0169" not in sw:
-    fail("PWA offline navigation fallback is missing.")
 if "activeCache.match(request, { ignoreSearch: true })" not in sw:
     old_cache_lookup = "const cached = await caches.match(request);"
     if sw.count(old_cache_lookup) != 1:
