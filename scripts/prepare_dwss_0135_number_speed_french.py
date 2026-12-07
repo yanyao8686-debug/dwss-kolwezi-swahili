@@ -22,8 +22,8 @@ from pypinyin import Style, lazy_pinyin
 
 BASE_URL = "https://yanyao8686-debug.github.io/dwss-kolwezi-swahili/"
 BASE_PATH = "/dwss-kolwezi-swahili/"
-OLD_VERSION = "0.9.167"
-NEW_VERSION = "0.9.168"
+OLD_VERSION = "0.9.168"
+NEW_VERSION = "0.9.169"
 ROOT = Path("public")
 
 REQUIRED = [
@@ -529,7 +529,7 @@ def ensure_precache_asset(source: str, asset_name: str) -> str:
         source = source[:match.start(2)] + body + f'\n  "{asset_url}",' + source[match.end(2):]
     return source
 
-for offline_asset in ("french-gloss-index.tsv.gz", "french-pronunciation-index.json", "french-word-index.json", "pronunciation-query-editor.js", "main-reading-editor.js", "manual-translation-reading.js"):
+for offline_asset in ("index.html", "french-gloss-index.tsv.gz", "french-pronunciation-index.json", "french-word-index.json", "pronunciation-query-editor.js", "main-reading-editor.js", "manual-translation-reading.js"):
     sw = ensure_precache_asset(sw, offline_asset)
 
 # French pronunciation/spelling shards remain published as immutable static assets.
@@ -555,12 +555,63 @@ if "frenchOfflineShardCount" in sw:
     if not removed_call:
         fail("Could not remove the blocking French shard downloads from the install event.")
     sw = "\n".join(lines) + "\n"
+if "// DWSS_OFFLINE_NAVIGATION_FALLBACK_0169" not in sw:
+    fail("PWA offline navigation fallback is missing.")
 if "activeCache.match(request, { ignoreSearch: true })" not in sw:
     old_cache_lookup = "const cached = await caches.match(request);"
     if sw.count(old_cache_lookup) != 1:
         fail("Cannot locate Service Worker cache lookup for versioned static assets.")
     sw = sw.replace(old_cache_lookup,
         "const activeCache = await caches.open(CACHE_NAME);\n    const cached = await activeCache.match(request, { ignoreSearch: true });", 1)
+# Intercept same-scope navigations before the general asset handler. PWA start URLs
+# can include query parameters; they must still resolve to cached index.html offline.
+offline_nav_marker = "// DWSS_OFFLINE_NAVIGATION_FALLBACK_0169"
+if offline_nav_marker not in sw:
+    fetch_listener = sw.find("self.addEventListener('fetch'")
+    if fetch_listener < 0:
+        fetch_listener = sw.find('self.addEventListener("fetch"')
+    if fetch_listener < 0:
+        fail("Cannot locate the Service Worker fetch listener for offline navigation fallback.")
+    offline_nav_handler = r"""
+// DWSS_OFFLINE_NAVIGATION_FALLBACK_0169
+self.addEventListener('fetch', function(event) {
+  const request = event.request;
+  if (!request || request.method !== 'GET' || request.mode !== 'navigate') return;
+  const scopeUrl = new URL(self.registration.scope);
+  const requestUrl = new URL(request.url);
+  if (requestUrl.origin !== scopeUrl.origin ||
+      !requestUrl.pathname.startsWith(scopeUrl.pathname)) return;
+  event.respondWith((async function() {
+    let cache = null;
+    const indexUrl = new URL('./index.html', scopeUrl).href;
+    const rootUrl = new URL('./', scopeUrl).href;
+    try {
+      cache = await caches.open(CACHE_NAME);
+      try {
+        const fresh = await fetch(request);
+        if (fresh && fresh.ok) {
+          try { await cache.put(indexUrl, fresh.clone()); } catch (_) {}
+          try { await cache.put(rootUrl, fresh.clone()); } catch (_) {}
+          return fresh;
+        }
+        if (fresh && fresh.status < 500) return fresh;
+      } catch (_) {}
+      const cachedIndex = await cache.match(indexUrl, { ignoreSearch: true });
+      if (cachedIndex) return cachedIndex;
+      const cachedRoot = await cache.match(rootUrl, { ignoreSearch: true });
+      if (cachedRoot) return cachedRoot;
+    } catch (_) {}
+    return new Response(
+      '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>斯语离线启动</title><body style="font-family:system-ui;padding:24px;line-height:1.7"><h2>DWSS 离线首页尚未缓存</h2><p>请先联网打开一次翻译应用，等页面和本机词库加载完成后，再断网使用。</p><p>不要清除浏览器数据或卸载应用，否则会删除本机保存的词条和历史。</p></body></html>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+    );
+  })());
+  if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+});
+"""
+    sw = sw[:fetch_listener] + offline_nav_handler + "\n" + sw[fetch_listener:]
+if offline_nav_marker not in sw:
+    fail("Offline navigation fallback was not added to the Service Worker.")
 if "const canonicalUrl = new URL(request.url);" not in sw:
     old_cache_write = "cache.put(request, fresh.clone()).catch(() => {});"
     if sw.count(old_cache_write) != 1:
@@ -1082,11 +1133,11 @@ if 'id="singleReadingGlossLabel"' not in html:
     html = html.replace(old_gloss_title, new_gloss_title, 1)
 
 if f"Version: {OLD_VERSION}" not in version and f"Version: {NEW_VERSION}" not in version:
-    fail("Live site is not the supported 0.9.167 baseline: " + repr(version[:120]))
+    fail("Live site is not the supported 0.9.168 baseline: " + repr(version[:120]))
 if f"version:'{OLD_VERSION}'" not in app and f"version:'{NEW_VERSION}'" not in app:
-    fail("Live app.js version is not 0.9.167 or 0.9.168.")
+    fail("Live app.js version is not 0.9.168 or 0.9.169.")
 if f"const APP_VERSION = '{OLD_VERSION}';" not in sw and f"const APP_VERSION = '{NEW_VERSION}';" not in sw:
-    fail("Live Service Worker version is not 0.9.167 or 0.9.168.")
+    fail("Live Service Worker version is not 0.9.168 or 0.9.169.")
 
 
 protected = {name: sha(ROOT / name) for name in PROTECTED}
@@ -1266,7 +1317,7 @@ else:
     html = html.replace("</head>", style + "\n</head>", 1)
 
 # Bump the website, application and Service Worker together. A workflow rerun after
-# a deployment is idempotent: it keeps 0.9.168 rather than attempting another bump.
+# a deployment is idempotent: it keeps 0.9.169 rather than attempting another bump.
 if f"Version: {OLD_VERSION}" in version:
     version = version.replace(f"Version: {OLD_VERSION}", f"Version: {NEW_VERSION}", 1)
     version = re.sub(r"^Release date: .*$", "Release date: 2026-12-06", version, count=1, flags=re.M)
@@ -1289,6 +1340,7 @@ version = version.rstrip() + "\n0.9.164: Canonical shared corrections outrank ol
 version = version.rstrip() + "\n0.9.165: All Swahili result-editing entry points now write the shared canonical headword; device-local and legacy overrides are fallback-only and cannot shadow cloud corrections.\n"
 version = version.rstrip() + "\n0.9.166: The legacy public-pronunciation endpoint writes through to the shared canonical headword; canonical reads are paginated so future dictionary growth is not truncated.\n"
 version = version.rstrip() + "\n0.9.167: New headwords can be saved from the main result editor without first appearing in the legacy shared-term list.\n0.9.168: Forces a coordinated web and Service Worker cache refresh so the canonical-first save handler is loaded together with the shared dictionary client.\n"
+version = version.rstrip() + "\n0.9.169: Adds a dedicated offline navigation fallback for the PWA start URL and query-based launches; index.html is explicitly pre-cached and verified after restart.\n"
 if f"version:'{OLD_VERSION}'" in app:
     app = app.replace(f"version:'{OLD_VERSION}'", f"version:'{NEW_VERSION}'", 1)
 if f"const APP_VERSION = '{OLD_VERSION}';" in sw:
@@ -1297,8 +1349,8 @@ if f"const APP_VERSION = '{OLD_VERSION}';" in sw:
         f"const APP_VERSION = '{NEW_VERSION}';", 1
     )
 html = html.replace(OLD_VERSION, NEW_VERSION)
-old_marker = "DWSS_AUTO_UPDATE_0_9_166"
-new_marker = "DWSS_AUTO_UPDATE_0_9_167"
+old_marker = "DWSS_AUTO_UPDATE_0_9_167"
+new_marker = "DWSS_AUTO_UPDATE_0_9_168"
 if new_marker not in html:
     if html.count(old_marker) != 1:
         fail("Expected one 0.9.161 auto-update marker; found " + str(html.count(old_marker)))
@@ -1686,8 +1738,8 @@ if html.count('id="dwss-apk-site-url"') != 1 or \
 if 'value="https://yanyao8686-debug.github.io/dwss-kolwezi-swahili/"' not in html:
     fail("Android installer URL does not match the official DWSS website.")
 
-if "DWSS_AUTO_UPDATE_0_9_167" not in html:
-    fail("Automatic-update marker was not advanced to 0.9.168.")
+if "DWSS_AUTO_UPDATE_0_9_168" not in html:
+    fail("Automatic-update marker was not advanced to 0.9.169.")
 if "dwss-input-ime-fallback-0150" not in html or "finishComposition" not in html:
     fail("Android Chinese-IME translation fallback is missing.")
 if 'id="singleReadingGlossLabel"' not in html:
